@@ -169,9 +169,6 @@ Esta tabla permite definir un **catálogo óptimo por canal**, basado en rentabi
 - `03_eda.sql`  
   Análisis exploratorio completo y consultas de negocio.  
 
-- `model.png`  
-  Diagrama entidad-relación del modelo.
-
 
 ## 9. Conclusión
 
