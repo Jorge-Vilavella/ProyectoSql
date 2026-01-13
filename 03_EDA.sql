@@ -10,7 +10,6 @@
 
 USE PROYECTOSQL;
 GO
-
 /* =========================================================
    0) Sanity checks 
    Insight (qué mide):
@@ -21,12 +20,12 @@ GO
    - Si falla, revisar 02_data.sql antes de analizar.
 ========================================================= */
 SELECT
-    (SELECT COUNT(*) FROM dbo.DIM_Date)        AS Rows_DIM_Date,
-    (SELECT COUNT(*) FROM dbo.DIM_Province)    AS Rows_DIM_Province,
-    (SELECT COUNT(*) FROM dbo.DIM_Channel)     AS Rows_DIM_Channel,
-    (SELECT COUNT(*) FROM dbo.DIM_Product)     AS Rows_DIM_Product,
-    (SELECT COUNT(*) FROM dbo.DIM_Customer)    AS Rows_DIM_Customer,
-    (SELECT COUNT(*) FROM dbo.FACT_OrderLines) AS Rows_FACT_OrderLines;
+    (SELECT COUNT(*) FROM dbo.DIM_Date)    AS Filas_DIM_Fecha,
+    (SELECT COUNT(*) FROM dbo.Province)    AS Filas_Provincia,
+    (SELECT COUNT(*) FROM dbo.Channel)     AS Filas_Canal,
+    (SELECT COUNT(*) FROM dbo.Product)     AS Filas_Producto,
+    (SELECT COUNT(*) FROM dbo.Customer)    AS Filas_Cliente,
+    (SELECT COUNT(*) FROM dbo.OrderLines)  AS Filas_LineasPedido;
 GO
 
 
@@ -38,7 +37,7 @@ GO
    - Que Channel/Product/Date siempre estén presentes (INNER JOIN).
    - Que Customer/Province puedan ser NULL (LEFT JOIN).
    Decisión:
-   - Sirve para explicar el modelo y depurar datos (trazabilidad).
+   - Sirve para explicar el modelo y depurar datos.
 ========================================================= */
 SELECT TOP 50
     f.OrderNumber,
@@ -59,12 +58,12 @@ SELECT TOP 50
     f.CommissionAmount,
     f.RefundAmount,
     f.RealMarginAmount
-FROM dbo.FACT_OrderLines f
+FROM dbo.OrderLines f
 INNER JOIN dbo.DIM_Date d      ON d.DateKey = f.DateKey
-INNER JOIN dbo.DIM_Channel ch  ON ch.ChannelKey = f.ChannelKey
-INNER JOIN dbo.DIM_Product p   ON p.ProductKey = f.ProductKey
-LEFT  JOIN dbo.DIM_Customer c  ON c.CustomerKey = f.CustomerKey
-LEFT  JOIN dbo.DIM_Province pr ON pr.ProvinceKey = c.ProvinceKey
+INNER JOIN dbo.Channel ch  ON ch.ChannelKey = f.ChannelKey
+INNER JOIN dbo.Product p   ON p.ProductKey = f.ProductKey
+LEFT  JOIN dbo.Customer c  ON c.CustomerKey = f.CustomerKey
+LEFT  JOIN dbo.Province pr ON pr.ProvinceKey = c.ProvinceKey
 ORDER BY d.DateValue DESC, f.OrderNumber, f.LineNumber;
 GO
 
@@ -79,23 +78,23 @@ GO
    - Define el benchmark para comparar canales/categorías.
 ========================================================= */
 SELECT
-    COUNT(*) AS Num_Lines,
-    COUNT(DISTINCT f.OrderNumber) AS Num_Orders,
-    SUM(f.Quantity) AS Units_Sold,
-    SUM(f.GrossAmount) AS Gross_Sales,
-    SUM(f.DiscountAmount) AS Total_Discounts,
-    SUM(f.NetSalesAmount) AS Net_Sales,
-    SUM(f.ProductCostAmount) AS COGS_Product,
-    SUM(f.ShippingCostAlloc) AS COGS_ShippingAlloc,
-    SUM(f.CommissionAmount) AS Fees_Commissions,
-    SUM(f.RefundAmount) AS Refunds,
-    SUM(f.RealMarginAmount) AS Real_Margin,
+    COUNT(*) AS Num_Lineas,
+    COUNT(DISTINCT f.OrderNumber) AS Num_Pedidos,
+    SUM(f.Quantity) AS Unidades_Vendidas,
+    SUM(f.GrossAmount) AS Ventas_Brutas,
+    SUM(f.DiscountAmount) AS Total_Descuentos,
+    SUM(f.NetSalesAmount) AS Ventas_Netas,
+    SUM(f.ProductCostAmount) AS Costo_Producto,
+    SUM(f.ShippingCostAlloc) AS Costo_EnvioProrrateado,
+    SUM(f.CommissionAmount) AS Fees_Comisiones,
+    SUM(f.RefundAmount) AS Devoluciones,
+    SUM(f.RealMarginAmount) AS Margen_Real,
     CAST(
         CASE WHEN SUM(f.NetSalesAmount)=0 THEN 0
              ELSE (SUM(f.RealMarginAmount)/SUM(f.NetSalesAmount))*100
         END
-    AS DECIMAL(10,2)) AS Real_Margin_Pct
-FROM dbo.FACT_OrderLines f;
+    AS DECIMAL(10,2)) AS Margen_Real_Pct
+FROM dbo.OrderLines f;
 GO
 
 
@@ -111,15 +110,15 @@ GO
 ========================================================= */
 SELECT
     d.DateValue,
-    COUNT(DISTINCT f.OrderNumber) AS Orders,
-    SUM(f.NetSalesAmount) AS NetSales,
-    SUM(f.RealMarginAmount) AS RealMargin,
+    COUNT(DISTINCT f.OrderNumber) AS Pedidos,
+    SUM(f.NetSalesAmount) AS Ventas_Netas,
+    SUM(f.RealMarginAmount) AS Margen_Real,
     CAST(
         CASE WHEN SUM(f.NetSalesAmount)=0 THEN 0
              ELSE (SUM(f.RealMarginAmount)/SUM(f.NetSalesAmount))*100
         END
-    AS DECIMAL(10,2)) AS RealMarginPct
-FROM dbo.FACT_OrderLines f
+    AS DECIMAL(10,2)) AS Margen_Real_Pct
+FROM dbo.OrderLines f
 INNER JOIN dbo.DIM_Date d ON d.DateKey = f.DateKey
 GROUP BY d.DateValue
 ORDER BY d.DateValue;
@@ -138,17 +137,17 @@ GO
 SELECT
     d.[Year],
     d.[Month],
-    COUNT(DISTINCT f.OrderNumber) AS Orders,
-    SUM(f.NetSalesAmount) AS NetSales,
-    SUM(f.CommissionAmount) AS Commissions,
-    SUM(f.RefundAmount) AS Refunds,
-    SUM(f.RealMarginAmount) AS RealMargin,
+    COUNT(DISTINCT f.OrderNumber) AS Pedidos,
+    SUM(f.NetSalesAmount) AS Ventas_Netas,
+    SUM(f.CommissionAmount) AS Comisiones,
+    SUM(f.RefundAmount) AS Devoluciones,
+    SUM(f.RealMarginAmount) AS Margen_Real,
     CAST(
         CASE WHEN SUM(f.NetSalesAmount)=0 THEN 0
              ELSE (SUM(f.RealMarginAmount)/SUM(f.NetSalesAmount))*100
         END
-    AS DECIMAL(10,2)) AS RealMarginPct
-FROM dbo.FACT_OrderLines f
+    AS DECIMAL(10,2)) AS Margen_Real_Pct
+FROM dbo.OrderLines f
 INNER JOIN dbo.DIM_Date d ON d.DateKey = f.DateKey
 GROUP BY d.[Year], d.[Month]
 ORDER BY d.[Year], d.[Month];
@@ -166,9 +165,9 @@ GO
 ========================================================= */
 SELECT
     d.DateValue,
-    SUM(f.RealMarginAmount) AS DailyMargin,
-    SUM(SUM(f.RealMarginAmount)) OVER (ORDER BY d.DateValue) AS CumulativeMargin
-FROM dbo.FACT_OrderLines f
+    SUM(f.RealMarginAmount) AS Margen_Diario,
+    SUM(SUM(f.RealMarginAmount)) OVER (ORDER BY d.DateValue) AS Margen_Acumulado
+FROM dbo.OrderLines f
 INNER JOIN dbo.DIM_Date d ON d.DateKey = f.DateKey
 GROUP BY d.DateValue
 ORDER BY d.DateValue;
@@ -187,27 +186,27 @@ GO
 SELECT
     ch.ChannelCode,
     ch.ChannelType,
-    COUNT(DISTINCT f.OrderNumber) AS Orders,
-    SUM(f.NetSalesAmount) AS NetSales,
-    SUM(f.CommissionAmount) AS Commissions,
-    SUM(f.RefundAmount) AS Refunds,
-    SUM(f.RealMarginAmount) AS RealMargin,
+    COUNT(DISTINCT f.OrderNumber) AS Pedidos,
+    SUM(f.NetSalesAmount) AS Ventas_Netas,
+    SUM(f.CommissionAmount) AS Comisiones,
+    SUM(f.RefundAmount) AS Devoluciones,
+    SUM(f.RealMarginAmount) AS Margen_Real,
     CAST(
         CASE WHEN SUM(f.NetSalesAmount)=0 THEN 0
              ELSE (SUM(f.RealMarginAmount)/SUM(f.NetSalesAmount))*100
         END
-    AS DECIMAL(10,2)) AS RealMarginPct,
+    AS DECIMAL(10,2)) AS Margen_Real_Pct,
     CASE
         WHEN SUM(f.NetSalesAmount)=0 THEN 'SIN VENTAS'
         WHEN (SUM(f.RealMarginAmount)/SUM(f.NetSalesAmount)) < 0 THEN 'ALERTA: NEGATIVO'
         WHEN (SUM(f.RealMarginAmount)/SUM(f.NetSalesAmount)) < 0.10 THEN 'REVISAR: BAJO'
         WHEN (SUM(f.RealMarginAmount)/SUM(f.NetSalesAmount)) < 0.25 THEN 'ACEPTABLE'
         ELSE 'TOP'
-    END AS DecisionLabel
-FROM dbo.FACT_OrderLines f
-INNER JOIN dbo.DIM_Channel ch ON ch.ChannelKey = f.ChannelKey
+    END AS Etiqueta_Decision
+FROM dbo.OrderLines f
+INNER JOIN dbo.Channel ch ON ch.ChannelKey = f.ChannelKey
 GROUP BY ch.ChannelCode, ch.ChannelType
-ORDER BY RealMarginPct DESC;
+ORDER BY Margen_Real_Pct DESC;
 GO
 
 
@@ -222,23 +221,23 @@ GO
 ========================================================= */
 SELECT
     ch.ChannelCode,
-    SUM(f.NetSalesAmount) AS NetSales,
-    SUM(f.CommissionAmount) AS Commissions,
+    SUM(f.NetSalesAmount) AS Ventas_Netas,
+    SUM(f.CommissionAmount) AS Comisiones,
     CAST(
         CASE WHEN SUM(f.NetSalesAmount)=0 THEN 0
              ELSE (SUM(f.CommissionAmount)/SUM(f.NetSalesAmount))*100
         END
-    AS DECIMAL(10,2)) AS CommissionPct,
+    AS DECIMAL(10,2)) AS Porc_Comision,
     (SELECT CAST(
         CASE WHEN SUM(NetSalesAmount)=0 THEN 0
              ELSE (SUM(CommissionAmount)/SUM(NetSalesAmount))*100
         END
      AS DECIMAL(10,2))
-     FROM dbo.FACT_OrderLines) AS GlobalCommissionPct
-FROM dbo.FACT_OrderLines f
-INNER JOIN dbo.DIM_Channel ch ON ch.ChannelKey = f.ChannelKey
+     FROM dbo.OrderLines) AS Porc_Comision_Global
+FROM dbo.OrderLines f
+INNER JOIN dbo.Channel ch ON ch.ChannelKey = f.ChannelKey
 GROUP BY ch.ChannelCode
-ORDER BY CommissionPct DESC;
+ORDER BY Porc_Comision DESC;
 GO
 
 
@@ -253,17 +252,17 @@ GO
 ========================================================= */
 SELECT
     ch.ChannelCode,
-    SUM(f.NetSalesAmount) AS NetSales,
-    SUM(f.RefundAmount) AS Refunds,
+    SUM(f.NetSalesAmount) AS Ventas_Netas,
+    SUM(f.RefundAmount) AS Devoluciones,
     CAST(
         CASE WHEN SUM(f.NetSalesAmount)=0 THEN 0
              ELSE (SUM(f.RefundAmount)/SUM(f.NetSalesAmount))*100
         END
-    AS DECIMAL(10,2)) AS RefundPct
-FROM dbo.FACT_OrderLines f
-INNER JOIN dbo.DIM_Channel ch ON ch.ChannelKey = f.ChannelKey
+    AS DECIMAL(10,2)) AS Porc_Devolucion
+FROM dbo.OrderLines f
+INNER JOIN dbo.Channel ch ON ch.ChannelKey = f.ChannelKey
 GROUP BY ch.ChannelCode
-ORDER BY RefundPct DESC;
+ORDER BY Porc_Devolucion DESC;
 GO
 
 
@@ -290,12 +289,12 @@ SELECT
         CASE WHEN f.NetSalesAmount=0 THEN 0
              ELSE (f.RealMarginAmount / f.NetSalesAmount) * 100
         END
-    AS DECIMAL(10,2)) AS RealMarginPct
-FROM dbo.FACT_OrderLines f
+    AS DECIMAL(10,2)) AS Margen_Real_Pct
+FROM dbo.OrderLines f
 INNER JOIN dbo.DIM_Date d      ON d.DateKey = f.DateKey
-INNER JOIN dbo.DIM_Channel ch  ON ch.ChannelKey = f.ChannelKey
-INNER JOIN dbo.DIM_Product p   ON p.ProductKey = f.ProductKey
-ORDER BY RealMarginPct;
+INNER JOIN dbo.Channel ch  ON ch.ChannelKey = f.ChannelKey
+INNER JOIN dbo.Product p   ON p.ProductKey = f.ProductKey
+ORDER BY Margen_Real_Pct;
 GO
 
 
@@ -311,22 +310,22 @@ GO
 ========================================================= */
 SELECT
     p.Category,
-    SUM(f.NetSalesAmount) AS NetSales,
-    SUM(f.RealMarginAmount) AS RealMargin,
+    SUM(f.NetSalesAmount) AS Ventas_Netas,
+    SUM(f.RealMarginAmount) AS Margen_Real,
     CAST(
         CASE WHEN SUM(f.NetSalesAmount)=0 THEN 0
              ELSE (SUM(f.RealMarginAmount)/SUM(f.NetSalesAmount))*100
         END
-    AS DECIMAL(10,2)) AS RealMarginPct,
+    AS DECIMAL(10,2)) AS Margen_Real_Pct,
     CAST(
         CASE WHEN SUM(SUM(f.RealMarginAmount)) OVER () = 0 THEN 0
              ELSE (SUM(f.RealMarginAmount) / SUM(SUM(f.RealMarginAmount)) OVER ()) * 100
         END
-    AS DECIMAL(10,2)) AS ShareOfTotalMarginPct
-FROM dbo.FACT_OrderLines f
-INNER JOIN dbo.DIM_Product p ON p.ProductKey = f.ProductKey
+    AS DECIMAL(10,2)) AS Porc_Aporte_Margen_Total
+FROM dbo.OrderLines f
+INNER JOIN dbo.Product p ON p.ProductKey = f.ProductKey
 GROUP BY p.Category
-ORDER BY RealMargin DESC;
+ORDER BY Margen_Real DESC;
 GO
 
 
@@ -341,17 +340,17 @@ GO
 ========================================================= */
 SELECT TOP 10
     p.SKU, p.ProductName, p.Category, p.Brand,
-    SUM(f.NetSalesAmount) AS NetSales,
-    SUM(f.RealMarginAmount) AS RealMargin,
+    SUM(f.NetSalesAmount) AS Ventas_Netas,
+    SUM(f.RealMarginAmount) AS Margen_Real,
     CAST(
         CASE WHEN SUM(f.NetSalesAmount)=0 THEN 0
              ELSE (SUM(f.RealMarginAmount)/SUM(f.NetSalesAmount))*100
         END
-    AS DECIMAL(10,2)) AS RealMarginPct
-FROM dbo.FACT_OrderLines f
-INNER JOIN dbo.DIM_Product p ON p.ProductKey = f.ProductKey
+    AS DECIMAL(10,2)) AS Margen_Real_Pct
+FROM dbo.OrderLines f
+INNER JOIN dbo.Product p ON p.ProductKey = f.ProductKey
 GROUP BY p.SKU, p.ProductName, p.Category, p.Brand
-ORDER BY RealMargin DESC;
+ORDER BY Margen_Real DESC;
 GO
 
 
@@ -366,17 +365,17 @@ GO
 ========================================================= */
 SELECT TOP 10
     p.SKU, p.ProductName, p.Category, p.Brand,
-    SUM(f.NetSalesAmount) AS NetSales,
-    SUM(f.RealMarginAmount) AS RealMargin,
+    SUM(f.NetSalesAmount) AS Ventas_Netas,
+    SUM(f.RealMarginAmount) AS Margen_Real,
     CAST(
         CASE WHEN SUM(f.NetSalesAmount)=0 THEN 0
              ELSE (SUM(f.RealMarginAmount)/SUM(f.NetSalesAmount))*100
         END
-    AS DECIMAL(10,2)) AS RealMarginPct
-FROM dbo.FACT_OrderLines f
-INNER JOIN dbo.DIM_Product p ON p.ProductKey = f.ProductKey
+    AS DECIMAL(10,2)) AS Margen_Real_Pct
+FROM dbo.OrderLines f
+INNER JOIN dbo.Product p ON p.ProductKey = f.ProductKey
 GROUP BY p.SKU, p.ProductName, p.Category, p.Brand
-ORDER BY RealMargin ASC;
+ORDER BY Margen_Real ASC;
 GO
 
 
@@ -392,27 +391,27 @@ GO
 SELECT
     ch.ChannelCode,
     p.Category,
-    COUNT(DISTINCT f.OrderNumber) AS Orders,
-    SUM(f.NetSalesAmount) AS NetSales,
-    SUM(f.CommissionAmount) AS Commissions,
-    SUM(f.RefundAmount) AS Refunds,
-    SUM(f.RealMarginAmount) AS RealMargin,
+    COUNT(DISTINCT f.OrderNumber) AS Pedidos,
+    SUM(f.NetSalesAmount) AS Ventas_Netas,
+    SUM(f.CommissionAmount) AS Comisiones,
+    SUM(f.RefundAmount) AS Devoluciones,
+    SUM(f.RealMarginAmount) AS Margen_Real,
     CAST(
         CASE WHEN SUM(f.NetSalesAmount)=0 THEN 0
              ELSE (SUM(f.RealMarginAmount)/SUM(f.NetSalesAmount))*100
         END
-    AS DECIMAL(10,2)) AS RealMarginPct,
+    AS DECIMAL(10,2)) AS Margen_Real_Pct,
     CASE
         WHEN SUM(f.NetSalesAmount)=0 THEN 'SIN VENTAS'
         WHEN (SUM(f.RealMarginAmount)/SUM(f.NetSalesAmount)) < 0 THEN 'ALERTA'
         WHEN (SUM(f.RealMarginAmount)/SUM(f.NetSalesAmount)) < 0.10 THEN 'BAJO'
         ELSE 'OK'
-    END AS Label
-FROM dbo.FACT_OrderLines f
-INNER JOIN dbo.DIM_Channel ch ON ch.ChannelKey = f.ChannelKey
-INNER JOIN dbo.DIM_Product p  ON p.ProductKey = f.ProductKey
+    END AS Etiqueta
+FROM dbo.OrderLines f
+INNER JOIN dbo.Channel ch ON ch.ChannelKey = f.ChannelKey
+INNER JOIN dbo.Product p  ON p.ProductKey = f.ProductKey
 GROUP BY ch.ChannelCode, p.Category
-ORDER BY ch.ChannelCode, RealMargin DESC;
+ORDER BY ch.ChannelCode, Margen_Real DESC;
 GO
 
 
@@ -432,25 +431,25 @@ GO
         p.SKU,
         p.ProductName,
         p.Category,
-        SUM(f.NetSalesAmount) AS NetSales,
-        SUM(f.RealMarginAmount) AS RealMargin
-    FROM dbo.FACT_OrderLines f
-    INNER JOIN dbo.DIM_Channel ch ON ch.ChannelKey = f.ChannelKey
-    INNER JOIN dbo.DIM_Product p  ON p.ProductKey = f.ProductKey
+        SUM(f.NetSalesAmount) AS Ventas_Netas,
+        SUM(f.RealMarginAmount) AS Margen_Real
+    FROM dbo.OrderLines f
+    INNER JOIN dbo.Channel ch ON ch.ChannelKey = f.ChannelKey
+    INNER JOIN dbo.Product p  ON p.ProductKey = f.ProductKey
     GROUP BY ch.ChannelCode, p.SKU, p.ProductName, p.Category
 ),
 WithPct AS
 (
     SELECT
         *,
-        CAST(CASE WHEN NetSales=0 THEN 0 ELSE (RealMargin/NetSales)*100 END AS DECIMAL(10,2)) AS RealMarginPct
+        CAST(CASE WHEN Ventas_Netas=0 THEN 0 ELSE (Margen_Real/Ventas_Netas)*100 END AS DECIMAL(10,2)) AS Margen_Real_Pct
     FROM ProdChannelAgg
 ),
 Ranked AS
 (
     SELECT
         *,
-        DENSE_RANK() OVER (PARTITION BY ChannelCode ORDER BY RealMarginPct DESC) AS RankInChannel
+        DENSE_RANK() OVER (PARTITION BY ChannelCode ORDER BY Margen_Real_Pct DESC) AS RankInChannel
     FROM WithPct
 )
 SELECT
@@ -459,9 +458,9 @@ SELECT
     SKU,
     ProductName,
     Category,
-    NetSales,
-    RealMargin,
-    RealMarginPct
+    Ventas_Netas,
+    Margen_Real,
+    Margen_Real_Pct
 FROM Ranked
 WHERE RankInChannel <= 5
 ORDER BY ChannelCode, RankInChannel;
@@ -478,18 +477,18 @@ GO
    - Incentivar registro, mejorar captura de datos o fidelización.
 ========================================================= */
 SELECT
-    CASE WHEN f.CustomerKey IS NULL THEN 'ANONIMO' ELSE 'IDENTIFICADO' END AS CustomerStatus,
-    COUNT(DISTINCT f.OrderNumber) AS Orders,
-    SUM(f.NetSalesAmount) AS NetSales,
-    SUM(f.RealMarginAmount) AS RealMargin,
+    CASE WHEN f.CustomerKey IS NULL THEN 'ANONIMO' ELSE 'IDENTIFICADO' END AS Estado_Cliente,
+    COUNT(DISTINCT f.OrderNumber) AS Pedidos,
+    SUM(f.NetSalesAmount) AS Ventas_Netas,
+    SUM(f.RealMarginAmount) AS Margen_Real,
     CAST(
         CASE WHEN SUM(f.NetSalesAmount)=0 THEN 0
              ELSE (SUM(f.RealMarginAmount)/SUM(f.NetSalesAmount))*100
         END
-    AS DECIMAL(10,2)) AS RealMarginPct
-FROM dbo.FACT_OrderLines f
+    AS DECIMAL(10,2)) AS Margen_Real_Pct
+FROM dbo.OrderLines f
 GROUP BY CASE WHEN f.CustomerKey IS NULL THEN 'ANONIMO' ELSE 'IDENTIFICADO' END
-ORDER BY Orders DESC;
+ORDER BY Pedidos DESC;
 GO
 
 
@@ -506,18 +505,18 @@ SELECT
     pr.Region,
     pr.ProvinceName,
     ch.ChannelCode,
-    COUNT(DISTINCT f.OrderNumber) AS Orders,
-    SUM(f.NetSalesAmount) AS NetSales,
-    SUM(f.RealMarginAmount) AS RealMargin,
+    COUNT(DISTINCT f.OrderNumber) AS Pedidos,
+    SUM(f.NetSalesAmount) AS Ventas_Netas,
+    SUM(f.RealMarginAmount) AS Margen_Real,
     CAST(
         CASE WHEN SUM(f.NetSalesAmount)=0 THEN 0
              ELSE (SUM(f.RealMarginAmount)/SUM(f.NetSalesAmount))*100
         END
-    AS DECIMAL(10,2)) AS RealMarginPct
-FROM dbo.FACT_OrderLines f
-INNER JOIN dbo.DIM_Channel ch ON ch.ChannelKey = f.ChannelKey
-LEFT  JOIN dbo.DIM_Customer c  ON c.CustomerKey = f.CustomerKey
-LEFT  JOIN dbo.DIM_Province pr ON pr.ProvinceKey = c.ProvinceKey
+    AS DECIMAL(10,2)) AS Margen_Real_Pct
+FROM dbo.OrderLines f
+INNER JOIN dbo.Channel ch ON ch.ChannelKey = f.ChannelKey
+LEFT  JOIN dbo.Customer c  ON c.CustomerKey = f.CustomerKey
+LEFT  JOIN dbo.Province pr ON pr.ProvinceKey = c.ProvinceKey
 GROUP BY pr.Region, pr.ProvinceName, ch.ChannelCode
 ORDER BY pr.Region, pr.ProvinceName, ch.ChannelCode;
 GO
@@ -535,27 +534,27 @@ AS
 SELECT
     ch.ChannelCode,
     p.Category,
-    COUNT(DISTINCT f.OrderNumber) AS Orders,
-    SUM(f.Quantity) AS Units,
-    SUM(f.NetSalesAmount) AS NetSales,
-    SUM(f.CommissionAmount) AS Commissions,
-    SUM(f.RefundAmount) AS Refunds,
-    SUM(f.RealMarginAmount) AS RealMargin,
+    COUNT(DISTINCT f.OrderNumber) AS Pedidos,
+    SUM(f.Quantity) AS Unidades,
+    SUM(f.NetSalesAmount) AS Ventas_Netas,
+    SUM(f.CommissionAmount) AS Comisiones,
+    SUM(f.RefundAmount) AS Devoluciones,
+    SUM(f.RealMarginAmount) AS Margen_Real,
     CAST(
         CASE WHEN SUM(f.NetSalesAmount)=0 THEN 0
              ELSE (SUM(f.RealMarginAmount)/SUM(f.NetSalesAmount))*100
         END
-    AS DECIMAL(10,2)) AS RealMarginPct
-FROM dbo.FACT_OrderLines f
-INNER JOIN dbo.DIM_Channel ch ON ch.ChannelKey = f.ChannelKey
-INNER JOIN dbo.DIM_Product p  ON p.ProductKey  = f.ProductKey
+    AS DECIMAL(10,2)) AS Margen_Real_Pct
+FROM dbo.OrderLines f
+INNER JOIN dbo.Channel ch ON ch.ChannelKey = f.ChannelKey
+INNER JOIN dbo.Product p  ON p.ProductKey  = f.ProductKey
 GROUP BY ch.ChannelCode, p.Category;
 GO
 
 -- VIEW
 SELECT *
 FROM dbo.VW_KPIs_ChannelCategory
-ORDER BY ChannelCode, RealMargin DESC;
+ORDER BY ChannelCode, Margen_Real DESC;
 GO
 
 
@@ -583,12 +582,12 @@ RETURN
             p.SKU,
             p.ProductName,
             p.Category,
-            SUM(f.NetSalesAmount) AS NetSales,
-            SUM(f.RealMarginAmount) AS RealMargin
-        FROM dbo.FACT_OrderLines f
+            SUM(f.NetSalesAmount) AS Ventas_Netas,
+            SUM(f.RealMarginAmount) AS Margen_Real
+        FROM dbo.OrderLines f
         INNER JOIN dbo.DIM_Date d     ON d.DateKey = f.DateKey
-        INNER JOIN dbo.DIM_Channel ch ON ch.ChannelKey = f.ChannelKey
-        INNER JOIN dbo.DIM_Product p  ON p.ProductKey = f.ProductKey
+        INNER JOIN dbo.Channel ch ON ch.ChannelKey = f.ChannelKey
+        INNER JOIN dbo.Product p  ON p.ProductKey = f.ProductKey
         WHERE d.DateValue >= @StartDate
           AND d.DateValue <= @EndDate
         GROUP BY ch.ChannelCode, p.SKU, p.ProductName, p.Category
@@ -597,10 +596,10 @@ RETURN
     (
         SELECT
             *,
-            CAST(CASE WHEN NetSales=0 THEN 0 ELSE (RealMargin/NetSales)*100 END AS DECIMAL(10,2)) AS RealMarginPct,
+            CAST(CASE WHEN Ventas_Netas=0 THEN 0 ELSE (Margen_Real/Ventas_Netas)*100 END AS DECIMAL(10,2)) AS Margen_Real_Pct,
             DENSE_RANK() OVER (
                 PARTITION BY ChannelCode
-                ORDER BY (CASE WHEN NetSales=0 THEN -9999 ELSE (RealMargin/NetSales) END) DESC
+                ORDER BY (CASE WHEN Ventas_Netas=0 THEN -9999 ELSE (Margen_Real/Ventas_Netas) END) DESC
             ) AS RankInChannel
         FROM Agg
     )
@@ -610,9 +609,9 @@ RETURN
         SKU,
         ProductName,
         Category,
-        NetSales,
-        RealMargin,
-        RealMarginPct
+        Ventas_Netas,
+        Margen_Real,
+        Margen_Real_Pct
     FROM Ranked
     WHERE RankInChannel <= @TopN
 );
@@ -642,23 +641,23 @@ GO
         p.Category,
         p.SKU,
         p.ProductName,
-        SUM(f.NetSalesAmount) AS NetSales,
-        SUM(f.RealMarginAmount) AS RealMargin,
-        SUM(f.CommissionAmount) AS Commissions,
-        SUM(f.RefundAmount) AS Refunds
-    FROM dbo.FACT_OrderLines f
-    INNER JOIN dbo.DIM_Channel ch ON ch.ChannelKey = f.ChannelKey
-    INNER JOIN dbo.DIM_Product p  ON p.ProductKey  = f.ProductKey
+        SUM(f.NetSalesAmount) AS Ventas_Netas,
+        SUM(f.RealMarginAmount) AS Margen_Real,
+        SUM(f.CommissionAmount) AS Comisiones,
+        SUM(f.RefundAmount) AS Devoluciones
+    FROM dbo.OrderLines f
+    INNER JOIN dbo.Channel ch ON ch.ChannelKey = f.ChannelKey
+    INNER JOIN dbo.Product p  ON p.ProductKey  = f.ProductKey
     GROUP BY ch.ChannelCode, p.Category, p.SKU, p.ProductName
 ),
 Scored AS
 (
     SELECT
         *,
-        CAST(CASE WHEN NetSales=0 THEN 0 ELSE (RealMargin/NetSales)*100 END AS DECIMAL(10,2)) AS RealMarginPct,
+        CAST(CASE WHEN Ventas_Netas=0 THEN 0 ELSE (Margen_Real/Ventas_Netas)*100 END AS DECIMAL(10,2)) AS Margen_Real_Pct,
         DENSE_RANK() OVER (
             PARTITION BY ChannelCode, Category
-            ORDER BY (CASE WHEN NetSales=0 THEN -9999 ELSE (RealMargin/NetSales) END) DESC
+            ORDER BY (CASE WHEN Ventas_Netas=0 THEN -9999 ELSE (Margen_Real/Ventas_Netas) END) DESC
         ) AS RankInChannelCategory
     FROM Base
 )
@@ -668,14 +667,14 @@ SELECT
     RankInChannelCategory,
     SKU,
     ProductName,
-    NetSales,
-    RealMargin,
-    RealMarginPct,
-    Commissions,
-    Refunds,
+    Ventas_Netas,
+    Margen_Real,
+    Margen_Real_Pct,
+    Comisiones,
+    Devoluciones,
     CASE
-        WHEN RealMarginPct < 0 THEN 'STOP: margen negativo'
-        WHEN RealMarginPct < 10 THEN 'REVISAR: margen bajo'
+        WHEN Margen_Real_Pct < 0 THEN 'STOP: margen negativo'
+        WHEN Margen_Real_Pct < 10 THEN 'REVISAR: margen bajo'
         ELSE 'OK: rentable'
     END AS Decision
 FROM Scored

@@ -7,8 +7,6 @@
    - Limpieza previa para poder re-ejecutar el script
    - Uso de transacciones (BEGIN / COMMIT / ROLLBACK)
 
-   Requisitos cubiertos aquí:
-   - INSERT (carga de DIMs y FACT)
    
    Nota:
    Se ha usado IA para generar registros debido a la confidencialidad de los datos reales de mi empresa
@@ -22,21 +20,21 @@ BEGIN TRY
 
 
     -- 0.1) Borrado de tabla de hechos (siempre primero)
-    IF EXISTS (SELECT 1 FROM dbo.FACT_OrderLines)
-        DELETE FROM dbo.FACT_OrderLines;
+    IF EXISTS (SELECT 1 FROM dbo.OrderLines)
+        DELETE FROM dbo.OrderLines;
 
     -- 0.2) Borrado de dimensiones (después)
-    IF EXISTS (SELECT 1 FROM dbo.DIM_Customer)
-        DELETE FROM dbo.DIM_Customer;
+    IF EXISTS (SELECT 1 FROM dbo.Customer)
+        DELETE FROM dbo.Customer;
 
-    IF EXISTS (SELECT 1 FROM dbo.DIM_Product)
-        DELETE FROM dbo.DIM_Product;
+    IF EXISTS (SELECT 1 FROM dbo.Product)
+        DELETE FROM dbo.Product;
 
-    IF EXISTS (SELECT 1 FROM dbo.DIM_Channel)
-        DELETE FROM dbo.DIM_Channel;
+    IF EXISTS (SELECT 1 FROM dbo.Channel)
+        DELETE FROM dbo.Channel;
 
-    IF EXISTS (SELECT 1 FROM dbo.DIM_Province)
-        DELETE FROM dbo.DIM_Province;
+    IF EXISTS (SELECT 1 FROM dbo.Province)
+        DELETE FROM dbo.Province;
 
     IF EXISTS (SELECT 1 FROM dbo.DIM_Date)
         DELETE FROM dbo.DIM_Date;
@@ -44,19 +42,19 @@ BEGIN TRY
     -- 0.3) Reset de IDENTITY
     -- Hace que las PKs vuelvan a empezar desde 1 en cada ejecución.
 
-    DBCC CHECKIDENT ('dbo.DIM_Province', RESEED, 0);
-    DBCC CHECKIDENT ('dbo.DIM_Channel',  RESEED, 0);
-    DBCC CHECKIDENT ('dbo.DIM_Product',  RESEED, 0);
-    DBCC CHECKIDENT ('dbo.DIM_Customer', RESEED, 0);
-    DBCC CHECKIDENT ('dbo.FACT_OrderLines', RESEED, 0);
+    DBCC CHECKIDENT ('dbo.Province', RESEED, 0);
+    DBCC CHECKIDENT ('dbo.Channel',  RESEED, 0);
+    DBCC CHECKIDENT ('dbo.Product',  RESEED, 0);
+    DBCC CHECKIDENT ('dbo.Customer', RESEED, 0);
+    DBCC CHECKIDENT ('dbo.OrderLines', RESEED, 0);
 
     /* =====================================================
-       1) DIM_Province (todas las provincias de España)
+       1) Province (todas las provincias de España)
        Nota:
        - Incluyo Ceuta y Melilla como “Ciudades Autónomas”.
          Si tu profesor pide SOLO provincias, comenta esas 2 filas.
     ===================================================== */
-    INSERT INTO dbo.DIM_Province (ProvinceName, Region)
+    INSERT INTO dbo.Province (ProvinceName, Region)
     VALUES
 
     ('Almería','Andalucía'),('Cádiz','Andalucía'),('Córdoba','Andalucía'),('Granada','Andalucía'),
@@ -83,9 +81,9 @@ BEGIN TRY
     ('Ceuta','Ciudad Autónoma'),('Melilla','Ciudad Autónoma');
 
     /* =====================================================
-       2) DIM_Channel (tal como pediste: no añadimos más)
+       2) Channel (tal como pediste: no añadimos más)
     ===================================================== */
-    INSERT INTO dbo.DIM_Channel (ChannelCode, ChannelName, ChannelType)
+    INSERT INTO dbo.Channel (ChannelCode, ChannelName, ChannelType)
     VALUES
         ('WEB',     'Web Propia',     'WEB'),
         ('AMAZON',  'Amazon Seller',  'MARKETPLACE'),
@@ -93,9 +91,9 @@ BEGIN TRY
         ('SHEIN',   'Shein',          'MARKETPLACE');
 
     /* =====================================================
-       3) DIM_Product (25 productos)
+       3) Product (25 productos)
     ===================================================== */
-    INSERT INTO dbo.DIM_Product (SKU, ProductName, Category, Brand, UnitCost, ListPrice, IsActive)
+    INSERT INTO dbo.Product (SKU, ProductName, Category, Brand, UnitCost, ListPrice, IsActive)
     VALUES
     ('SKU-1001','Perfume Citrus 50ml','Perfumería','AromaLab',12.00,24.99,1),
     ('SKU-1002','Perfume Floral 100ml','Perfumería','AromaLab',18.00,39.99,1),
@@ -124,7 +122,7 @@ BEGIN TRY
     ('SKU-1025','Set brochas','Accesorios','GlowUp',4.90,14.99,1);
 
     /* =====================================================
-       4) DIM_Customer (50 clientes) usando tabla en memoria
+       4) Customer (50 clientes) usando tabla en memoria
     ===================================================== */
     DECLARE @Customers TABLE
     (
@@ -187,14 +185,14 @@ BEGIN TRY
     ('CUST-049','Lidia Rey','cust049@example.com','Teruel'),
     ('CUST-050','Cliente Invitado',NULL,NULL);
 
-    INSERT INTO dbo.DIM_Customer (CustomerCode, FullName, Email, ProvinceKey)
+    INSERT INTO dbo.Customer (CustomerCode, FullName, Email, ProvinceKey)
     SELECT
         c.CustomerCode,
         c.FullName,
         c.Email,
         p.ProvinceKey
     FROM @Customers c
-    LEFT JOIN dbo.DIM_Province p
+    LEFT JOIN dbo.Province p
         ON p.ProvinceName = c.ProvinceName;
 
     /* =====================================================
@@ -224,7 +222,7 @@ BEGIN TRY
     OPTION (MAXRECURSION 400);
 
     /* =====================================================
-       6) FACT_OrderLines (generación automática)
+       6) OrderLines (generación automática)
     ===================================================== */
     -- Número total de líneas de pedido (filas) que queremos crear en la FACT.
     DECLARE @LinesToGenerate INT = 600;
@@ -243,11 +241,11 @@ BEGIN TRY
     )
 
     /* -----------------------------------------------------
-       INSERT masivo en FACT_OrderLines:
+       INSERT masivo en OrderLines:
        - Se insertan @LinesToGenerate filas de golpe.
        - Cada columna se calcula en el SELECT para simular comportamiento de negocio.
     ----------------------------------------------------- */
-    INSERT INTO dbo.FACT_OrderLines
+    INSERT INTO dbo.OrderLines
     (
         OrderNumber, LineNumber,                 -- identificadores de pedido + línea
         DateKey, ChannelKey, ProductKey,         -- claves hacia dimensiones (contexto)
@@ -301,16 +299,16 @@ BEGIN TRY
                <75  -> AMAZON (25%)
                <90  -> MIRAVIA (15%)
                else -> SHEIN (10%)
-           - Se consulta el ChannelKey real en DIM_Channel para insertar la FK correcta.
+           - Se consulta el ChannelKey real en Channel para insertar la FK correcta.
         ------------------------------------------------- */
 		ch.ChannelKey AS ChannelKey,
 
         /* -------------------------------------------------
            ProductKey:
-           - Selecciona un producto aleatorio de DIM_Product.
+           - Selecciona un producto aleatorio de Product.
            - ORDER BY NEWID() es un método típico para "random rows" en SQL Server.
         ------------------------------------------------- */
-        (SELECT TOP 1 ProductKey FROM dbo.DIM_Product ORDER BY NEWID()) AS ProductKey,
+        p.ProductKey AS ProductKey,
 
         /* -------------------------------------------------
            CustomerKey:
@@ -318,21 +316,22 @@ BEGIN TRY
            - Si no es NULL, se escoge un cliente aleatorio.
            - Esto permite analizar en el EDA el % de ventas sin cliente identificado.
         ------------------------------------------------- */
-        CASE WHEN (ABS(CHECKSUM(NEWID())) % 100) < 15 THEN NULL
-             ELSE (SELECT TOP 1 CustomerKey FROM dbo.DIM_Customer ORDER BY NEWID())
-        END AS CustomerKey,
+		CASE 
+			WHEN (ABS(CHECKSUM(NEWID())) % 100) < 15 THEN NULL
+			ELSE c.CustomerKey
+		END AS CustomerKey,
 
         /* -------------------------------------------------
            Quantity:
            - Cantidad de 1 a 4 unidades.
            - Se usa un random sencillo: (random % 4) + 1
         ------------------------------------------------- */
-        (ABS(CHECKSUM(NEWID())) % 4) + 1 AS Quantity,
+        q.Qty AS Quantity,
 
         /* -------------------------------------------------
            GrossAmount:
            - Importe bruto = ListPrice * Qty.
-           - p.ListPrice viene de DIM_Product (producto elegido en este SELECT).
+           - p.ListPrice viene de Product (producto elegido en este SELECT).
            - q.Qty viene del CROSS APPLY (cantidad también disponible como decimal coherente).
         ------------------------------------------------- */
         CAST( (p.ListPrice * q.Qty) AS DECIMAL(12,2)) AS GrossAmount,
@@ -386,15 +385,14 @@ BEGIN TRY
                  (En un proyecto real, estas reglas estarían en una tabla de tarifas.)
         ------------------------------------------------- */
 		CAST(
-    CASE ch.ChannelCode
-        WHEN 'WEB'     THEN ( (p.ListPrice * q.Qty) * 0.02 ) + 0.20
-        WHEN 'AMAZON'  THEN ( (p.ListPrice * q.Qty) * 0.12 ) + 0.40
-        WHEN 'MIRAVIA' THEN ( (p.ListPrice * q.Qty) * 0.10 ) + 0.35
-        WHEN 'SHEIN'   THEN ( (p.ListPrice * q.Qty) * 0.14 ) + 0.45
-		END
-		AS DECIMAL(12,2)
-	) AS CommissionAmount,
-
+			CASE ch.ChannelCode
+				WHEN 'WEB'     THEN ( (p.ListPrice * q.Qty) * 0.02 ) + 0.20
+				WHEN 'AMAZON'  THEN ( (p.ListPrice * q.Qty) * 0.12 ) + 0.40
+				WHEN 'MIRAVIA' THEN ( (p.ListPrice * q.Qty) * 0.10 ) + 0.35
+				WHEN 'SHEIN'   THEN ( (p.ListPrice * q.Qty) * 0.14 ) + 0.45
+			END
+			AS DECIMAL(12,2)
+		) AS CommissionAmount,
 
         /* -------------------------------------------------
            RefundAmount:
@@ -422,13 +420,18 @@ BEGIN TRY
     ----------------------------------------------------- */
     FROM N n
     CROSS APPLY (SELECT (ABS(CHECKSUM(NEWID())) % 4) + 1 AS Qty) q
-    CROSS APPLY (SELECT TOP 1 * FROM dbo.DIM_Product ORDER BY NEWID()) p
-CROSS APPLY (
-    SELECT TOP 1 *
-    FROM dbo.DIM_Channel
-    WHERE ChannelCode IN ('WEB','AMAZON','MIRAVIA','SHEIN')
-    ORDER BY NEWID()
-) ch;
+    CROSS APPLY (SELECT TOP 1 * FROM dbo.Product ORDER BY CHECKSUM(NEWID(), n.n)) p
+    CROSS APPLY (
+        SELECT TOP 1 *
+        FROM dbo.Channel
+        WHERE ChannelCode IN ('WEB','AMAZON','MIRAVIA','SHEIN')
+        ORDER BY CHECKSUM(NEWID(), n.n)
+    ) ch
+    CROSS APPLY (
+        SELECT TOP 1 CustomerKey
+        FROM dbo.Customer
+        ORDER BY CHECKSUM(NEWID(), n.n)
+    ) c;
 
     COMMIT;
 END TRY
